@@ -38,7 +38,7 @@ except ImportError:
 
 # 版本信息
 VERSION = "2.1.0"
-UPDATE_URL = "https://api.github.com/repos/your-repo/file2image/releases/latest"  # 替换为实际URL
+UPDATE_URL = "https://github.com/zhangzz0613/File2Image/releases/latest"  # 替换为实际URL
 
 
 class ConversionWorker(QThread):
@@ -893,30 +893,58 @@ class SettingsDialog(QDialog):
     def _check_update_thread(self):
         """检查更新的线程函数"""
         try:
+            import urllib.request
+            import urllib.error
+
             # 尝试从GitHub获取最新版本
+            latest_version = VERSION
+            release_notes = ""
+
             try:
-                headers = {'User-Agent': 'File2ImageConverter/2.0'}
+                headers = {
+                    'User-Agent': 'File2ImageConverter/2.0',
+                    'Accept': 'application/vnd.github.v3+json'
+                }
                 req = urllib.request.Request(UPDATE_URL, headers=headers)
-                with urllib.request.urlopen(req, timeout=5) as response:
+
+                with urllib.request.urlopen(req, timeout=10) as response:
                     data = json.loads(response.read().decode())
                     latest_version = data.get('tag_name', '').lstrip('v')
                     release_notes = data.get('body', '无更新说明')
-            except:
-                # 如果网络请求失败，使用模拟数据
+
+                    # 获取发布时间
+                    published_at = data.get('published_at', '')
+                    if published_at:
+                        release_notes += f"\n\n发布时间: {published_at[:10]}"
+
+            except urllib.error.URLError as e:
+                # 网络错误
+                release_notes = f"无法连接到更新服务器\n错误: {str(e)}\n请检查网络连接"
                 latest_version = VERSION
-                release_notes = "无法连接到更新服务器，请检查网络连接"
+            except Exception as e:
+                release_notes = f"检查更新失败\n错误: {str(e)}"
+                latest_version = VERSION
 
             current_version = VERSION
 
-            if latest_version > current_version:
+            # 版本比较
+            def compare_versions(v1, v2):
+                v1_parts = [int(x) for x in v1.split('.')]
+                v2_parts = [int(x) for x in v2.split('.')]
+                return (v1_parts > v2_parts) - (v1_parts < v2_parts)
+
+            if compare_versions(latest_version, current_version) > 0:
                 update_html = f"""
                 <div style="padding: 16px;">
                 <h3 style="color: #4CAF50;">🎉 发现新版本！</h3>
                 <p><b>当前版本:</b> v{current_version}</p>
                 <p><b>最新版本:</b> v{latest_version}</p>
                 <h4>📝 更新内容：</h4>
-                <pre style="background: #f5f5f5; padding: 16px; border-radius: 10px;">{release_notes}</pre>
-                <p><b>💡 建议立即更新以获得更好的体验！</b></p>
+                <pre style="background: #f5f5f5; padding: 16px; border-radius: 10px; overflow: auto;">{release_notes}</pre>
+                <p style="margin-top: 16px;">
+                <b>💡 建议立即更新以获得更好的体验！</b><br>
+                <a href="{UPDATE_URL.replace('latest', 'tag/v' + latest_version)}" style="color: #2196F3;">点击查看下载页面</a>
+                </p>
                 </div>
                 """
             else:
@@ -943,6 +971,73 @@ class SettingsDialog(QDialog):
 
         finally:
             QTimer.singleShot(0, lambda: self.check_btn.setEnabled(True))
+
+
+def create_update_tab(self):
+    """创建版本更新标签页"""
+    widget = QWidget()
+    layout = QVBoxLayout(widget)
+
+    # 当前版本信息
+    version_group = QGroupBox("当前版本")
+    version_group.setStyleSheet("""
+        QGroupBox {
+            border: 2px solid #e9ecef;
+            border-radius: 16px;
+            margin-top: 1ex;
+            font-weight: bold;
+        }
+    """)
+    version_layout = QVBoxLayout(version_group)
+    version_label = QLabel(f"文件转图片工具 v{VERSION}")
+    version_label.setFont(QFont("Microsoft YaHei", 20, QFont.Bold))
+    version_label.setStyleSheet("color: #4CAF50; padding: 5px;")
+    version_layout.addWidget(version_label)
+    layout.addWidget(version_group)
+
+    # 按钮布局
+    btn_layout = QHBoxLayout()
+
+    # 检查更新按钮
+    self.check_btn = ModernButton("检查更新", 'blue')
+    self.check_btn.clicked.connect(self.check_for_updates)
+    btn_layout.addWidget(self.check_btn)
+
+    # 添加下载按钮
+    self.download_btn = ModernButton("下载最新版", 'green')
+    self.download_btn.clicked.connect(self.download_latest_version)
+    self.download_btn.setEnabled(False)
+    btn_layout.addWidget(self.download_btn)
+
+    layout.addLayout(btn_layout)
+
+    # 更新信息显示
+    self.update_info = QTextBrowser()
+    self.update_info.setStyleSheet("""
+        QTextBrowser {
+            border: 1px solid #dee2e6;
+            border-radius: 12px;
+            padding: 16px;
+            background-color: #f8f9fa;
+            font-size: 16px;
+        }
+        QTextBrowser a {
+            color: #2196F3;
+            text-decoration: none;
+        }
+    """)
+    layout.addWidget(self.update_info)
+
+    layout.addStretch()
+    return widget
+
+
+def download_latest_version(self):
+    """下载最新版本"""
+    import webbrowser
+    # 打开 GitHub releases 页面
+    releases_url = UPDATE_URL.replace("releases/latest", "releases")
+    webbrowser.open(releases_url)
 
 
 class File2ImageConverter(QMainWindow):
